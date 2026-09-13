@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
 Batch-extract deck-map images (top-down ship diagrams) from Holland America
-deck-plan PDFs in ./input into single-page PDFs under ./output/<ship_code>/,
-one per deck: no title header, no legend column - just the map.
+deck-plan PDFs in ./input into one combined PDF per ship in ./output, named
+after the source file: no title header, no legend column - just the map,
+one deck per page.
 
 Every deck of a given ship shares the exact same crop box (in PDF points),
 computed once from the union of decks 1-3's actual ink content (the biggest
@@ -20,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pymupdf as fitz
+from scipy import ndimage
 
 DEFAULT_INPUT_DIR = Path(__file__).parent / "input"
 DEFAULT_OUTPUT_DIR = Path(__file__).parent / "output"
@@ -53,6 +55,18 @@ ANCHOR_DECKS = 3
 # consistently originate 45+ points into the stripped zone; real map
 # geometry that pokes across the line starts within a few points of it.
 BLEED_MARGIN = 40
+
+# Connecting-room "+" markers sit in the corridor margin outside the hull
+# outline, one per pair of connecting rooms whose numbers are printed in
+# the side lists. Detected as small, mostly-white connected components in
+# the rendered pixels (see remove_plus_symbols for why not vector/text
+# based): each is roughly this square (pt) with only a thin cross actually
+# inked, so its filled-pixel fraction of the bounding box is well below a
+# solid glyph or icon's.
+PLUS_ZOOM = 6
+PLUS_SIZE_RANGE = (4.0, 7.5)      # pt, width and height
+PLUS_ASPECT_TOLERANCE = 1.2       # pt, max |width - height|
+PLUS_FILL_RANGE = (0.18, 0.30)    # inked-pixel fraction of bounding box
 
 
 _REPEATED_CHAR_RE = re.compile(r"^(.)\1+$")
@@ -254,10 +268,29 @@ def strip_to_map(page: fitz.Page, keep: fitz.Rect) -> None:
     # word's glyphs right at the boundary, leaving stray fragments visible
     # inside the kept region. Redact those words by their own full bbox
     # instead, so they're removed whole.
-    for w in page.get_text("words"):
-        wrect = fitz.Rect(w[:4])
-        if wrect.x0 < keep.x0 or wrect.y0 < keep.y0:
-            page.add_redact_annot(wrect, fill=False)
+    words = [fitz.Rect(w[:4]) for w in page.get_text("words")]
+    bleeding = [r for r in words if r.x0 < keep.x0 or r.y0 < keep.y0]
+
+    # A legend paragraph can wrap such that one more word (a footnote
+    # marker, a trailing bit of punctuation) lands just past keep.x0 on
+    # the same line right after a word that does bleed - not caught above
+    # since its own x0 already clears the boundary. Chase those same-line
+    # continuations too, since they're never real map content.
+    changed = True
+    while changed:
+        changed = False
+        for r in words:
+            if r in bleeding:
+                continue
+            if any(
+                abs(r.y0 - b.y0) < 2 and 0 <= r.x0 - b.x1 < 12
+                for b in bleeding
+            ):
+                bleeding.append(r)
+                changed = True
+
+    for wrect in bleeding:
+        page.add_redact_annot(wrect, fill=False)
 
     # graphics=1 removes vector paths fully contained in the stripped
     # regions. Using graphics=2 here (remove on any touch) is too
@@ -269,6 +302,50 @@ def strip_to_map(page: fitz.Page, keep: fitz.Rect) -> None:
     # paths need removing here.
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE, graphics=1)
     page.set_cropbox(keep)
+
+
+def remove_plus_symbols(page: fitz.Page) -> None:
+    """Connecting-room "+" markers are drawn via a nested Form XObject
+    rather than inline vector paths or text, so they don't show up in
+    get_drawings() or get_text() at all - detect them from the rendered
+    pixels instead. Each is a small, mostly-white square (a thin cross
+    fills only about a quarter of its bounding box), a signature distinct
+    from both the hull/room-grid lines (one large connected shape) and
+    text glyphs (a much higher fill fraction) - see PLUS_* constants."""
+    pix = page.get_pixmap(matrix=fitz.Matrix(PLUS_ZOOM, PLUS_ZOOM), alpha=False)
+    arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    mask = np.any(arr < 128, axis=2)
+    labeled, _ = ndimage.label(mask, structure=np.ones((3, 3)))
+
+    lo, hi = PLUS_SIZE_RANGE
+    rects = []
+    for i, sl in enumerate(ndimage.find_objects(labeled), start=1):
+        if sl is None:
+            continue
+        ys, xs = sl
+        x0, y0 = xs.start / PLUS_ZOOM, ys.start / PLUS_ZOOM
+        x1, y1 = xs.stop / PLUS_ZOOM, ys.stop / PLUS_ZOOM
+        w, h = x1 - x0, y1 - y0
+        if not (lo <= w <= hi and lo <= h <= hi and abs(w - h) < PLUS_ASPECT_TOLERANCE):
+            continue
+        area = (labeled[sl] == i).sum() / (PLUS_ZOOM * PLUS_ZOOM)
+        fill = area / (w * h)
+        if not (PLUS_FILL_RANGE[0] <= fill <= PLUS_FILL_RANGE[1]):
+            continue
+        # A cross has ink at its own center; a small ring/circle outline
+        # (e.g. a lifeboat-davit icon) can coincidentally match the size
+        # and fill-fraction checks above but is hollow in the middle.
+        component = labeled[sl] == i
+        cy, cx = component.shape[0] // 2, component.shape[1] // 2
+        if not component[max(0, cy - 1):cy + 2, max(0, cx - 1):cx + 2].any():
+            continue
+        rects.append(fitz.Rect(x0, y0, x1, y1))
+    if not rects:
+        return
+
+    for rect in rects:
+        page.add_redact_annot(rect + (-1, -1, 1, 1), fill=False)
+    page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE, graphics=1)
 
 
 def ink_bbox(page: fitz.Page, origin: fitz.Point) -> fitz.Rect:
@@ -287,6 +364,7 @@ def ink_bbox(page: fitz.Page, origin: fitz.Point) -> fitz.Rect:
 def extract_ship(src_path: Path, out_dir: Path) -> None:
     src = fitz.open(src_path)
     out_dir.mkdir(parents=True, exist_ok=True)
+    out_path = out_dir / f"{src_path.stem}_extracted{src_path.suffix}"
 
     pages = []  # (page_doc, page, keep, tight_bbox)
     for pno in range(src.page_count):
@@ -301,6 +379,13 @@ def extract_ship(src_path: Path, out_dir: Path) -> None:
         strip_to_map(page, keep)
         fix_corrupted_glyphs(page, font_bytes)
         remove_synthetic_garbage(page, pristine_word_rects)
+        # Last: a "+" touching a not-yet-cleaned corruption fragment reads
+        # as one oversized blob and escapes detection, so this needs the
+        # text passes above done first. Its own redaction can in turn
+        # trigger fresh corruption, so re-run those two once more after.
+        remove_plus_symbols(page)
+        fix_corrupted_glyphs(page, font_bytes)
+        remove_synthetic_garbage(page, pristine_word_rects)
         tight = ink_bbox(page, keep.top_left)
         pages.append((page_doc, page, keep, tight))
     src.close()
@@ -312,17 +397,26 @@ def extract_ship(src_path: Path, out_dir: Path) -> None:
     y0 = min(p[3].y0 for p in anchors) - PAD
     x1 = max(p[3].x1 for p in anchors) + PAD
     y1 = max(p[3].y1 for p in anchors) + PAD
+    # Decks 1-3 are the biggest maps by design, but not guaranteed to be
+    # the widest/tallest on every single edge (e.g. a bow-area structure a
+    # few tenths of a point wider on some other deck) - widen the box
+    # rather than clip if any deck's own ink exceeds it.
+    x0 = min(x0, min(p[3].x0 for p in pages) - PAD)
+    y0 = min(y0, min(p[3].y0 for p in pages) - PAD)
+    x1 = max(x1, max(p[3].x1 for p in pages) + PAD)
+    y1 = max(y1, max(p[3].y1 for p in pages) + PAD)
     shared = fitz.Rect(x0, y0, x1, y1) & MAP_RECT
 
+    combined = fitz.open()
     for i, (page_doc, page, keep, _tight) in enumerate(pages, start=1):
         final = shared & keep
         page.set_cropbox(final)
-
-        out_path = out_dir / f"deck-{i:02d}.pdf"
-        page_doc.save(out_path, garbage=4, deflate=True)
+        combined.insert_pdf(page_doc, from_page=0, to_page=0)
         page_doc.close()
-        rel = str(out_path.relative_to(out_dir.parent.parent))
-        print(f"{rel:35} {final.width:6.1f} x {final.height:6.1f} pt")
+        print(f"{out_path.name} deck {i:2d}   {final.width:6.1f} x {final.height:6.1f} pt")
+
+    combined.save(out_path, garbage=4, deflate=True)
+    combined.close()
 
 
 def extract(input_dir: Path, output_dir: Path) -> None:
@@ -332,12 +426,10 @@ def extract(input_dir: Path, output_dir: Path) -> None:
         return
 
     for pdf_path in pdfs:
-        m = FILENAME_RE.match(pdf_path.name)
-        if not m:
+        if not FILENAME_RE.match(pdf_path.name):
             print(f"Skipping {pdf_path.name!r}: doesn't match hal-<code>-deckplan.pdf")
             continue
-        ship_code = m.group(1).lower()
-        extract_ship(pdf_path, output_dir / ship_code)
+        extract_ship(pdf_path, output_dir)
 
 
 if __name__ == "__main__":
