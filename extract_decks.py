@@ -487,7 +487,8 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
 
         image_name = f"deck{i}.png"
         if want_png:
-            image_sizes.add(deckmeta.render_deck_png(page, asset_dir / image_name, png_zoom))
+            hull_x_pt = (tight.x0 - final.x0, tight.x1 - final.x0)
+            image_sizes.add(deckmeta.render_deck_png(page, asset_dir / image_name, png_zoom, hull_x_pt))
 
         if want_json:
             geometry = deckmeta.deck_geometry(tight, final)

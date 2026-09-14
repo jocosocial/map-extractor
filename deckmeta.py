@@ -353,14 +353,55 @@ def harvest_labels(page: fitz.Page, deck_number: int, geometry: dict, warn) -> l
 # own threshold, which already tunes for this renderer's anti-aliasing.
 PNG_WHITE_THRESHOLD = 250
 
+# Some ships' source PDFs (e.g. Koningsdam decks 1-2) don't draw the hull
+# outline as one contiguous stroke - there's a short real break in the line
+# right around midship (confirmed in the pristine, unprocessed page - not
+# something our own redactions introduce). Left alone, the background flood
+# fill pours straight through that break and out the other side, eating the
+# whole interior. Bridged below by locally closing small vertical gaps in a
+# narrow band around each side of the hull (the deck's own ink bbox edges)
+# before flood-filling, rather than a global morphological closing, which
+# would just as happily fuse together unrelated interior walls/room fills
+# anywhere they happen to sit this close together.
+HULL_GAP_BAND_PT = 3.0    # pt each side of the hull edge column searched for ink
+HULL_GAP_MAX_PT = 20.0    # pt, largest vertical break bridged (observed breaks are ~7-13pt)
 
-def _background_mask(rgb: np.ndarray, white_threshold: int) -> np.ndarray:
+
+def _close_hull_gaps(ink: np.ndarray, hull_x_px: tuple[float, float], zoom: float) -> np.ndarray:
+    """Patch `ink` in place: within a narrow column band around each of the
+    two given hull-edge x positions, fill any vertical run of non-ink
+    shorter than HULL_GAP_MAX_PT so a short break in the hull stroke there
+    can't connect the interior to the outside. Never removes ink, so this
+    can only shrink the eventual background region, not grow it."""
+    margin = max(1, round(HULL_GAP_BAND_PT * zoom))
+    vsize = max(1, round(HULL_GAP_MAX_PT * zoom))
+    width = ink.shape[1]
+    for x_px in hull_x_px:
+        lo = max(0, int(round(x_px)) - margin)
+        hi = min(width, int(round(x_px)) + margin + 1)
+        if lo >= hi:
+            continue
+        band = ink[:, lo:hi]
+        # Binary closing (dilate then erode) along the vertical axis only,
+        # so a gap gets bridged without the band bleeding sideways into
+        # whatever interior wall or room fill happens to sit next to it.
+        closed = ndimage.binary_closing(band, structure=np.ones((vsize, 1)))
+        ink[:, lo:hi] |= closed
+    return ink
+
+
+def _background_mask(rgb: np.ndarray, white_threshold: int,
+                     hull_x_px: tuple[float, float] | None = None,
+                     zoom: float | None = None) -> np.ndarray:
     """Boolean mask of pixels connected to the image border through
     white-ish pixels: the true outside of the ship silhouette, not any
     white area merely enclosed by it (room fills, gaps between corridors).
     Flood fill rather than a bounding box because the hull is not
     rectangular - it narrows at the bow and stern within the shared crop."""
     white = np.all(rgb >= white_threshold, axis=2)
+    if hull_x_px is not None:
+        ink = _close_hull_gaps(~white, hull_x_px, zoom)
+        white = ~ink
     labeled, _ = ndimage.label(white, structure=np.ones((3, 3)))
     border_labels = (
         set(labeled[0, :].tolist())
@@ -372,16 +413,21 @@ def _background_mask(rgb: np.ndarray, white_threshold: int) -> np.ndarray:
     return np.isin(labeled, list(border_labels))
 
 
-def render_deck_png(page: fitz.Page, out_path, zoom: float) -> tuple[int, int]:
+def render_deck_png(page: fitz.Page, out_path, zoom: float,
+                    hull_x_pt: tuple[float, float] | None = None) -> tuple[int, int]:
     """Render this deck to a PNG with the area outside the ship's hull made
     fully transparent, so client apps can composite it over anything rather
     than being stuck with the brochure's white page. Everything inside the
     hull stays exactly as printed (opaque white background, black linework) -
     only the flood-filled exterior loses its alpha, not every white pixel
-    incidentally above the whiteness threshold."""
+    incidentally above the whiteness threshold.
+
+    `hull_x_pt`, if given, is this deck's own (left, right) hull-edge x in
+    points relative to the page's current crop - see _close_hull_gaps."""
     pix = page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False)
     rgb = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
-    background = _background_mask(rgb, PNG_WHITE_THRESHOLD)
+    hull_x_px = tuple(x * zoom for x in hull_x_pt) if hull_x_pt else None
+    background = _background_mask(rgb, PNG_WHITE_THRESHOLD, hull_x_px, zoom)
     alpha = np.where(background, 0, 255).astype(np.uint8)
     rgba = np.dstack([rgb, alpha])
     transparent_pix = fitz.Pixmap(fitz.csRGB, pix.width, pix.height, rgba.tobytes(), 1)

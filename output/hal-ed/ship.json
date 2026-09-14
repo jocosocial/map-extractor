@@ -4,7 +4,7 @@
   "shipName": "Eurodam",
   "source": "hal-ed-deckplan.pdf",
   "sourceSha256": "b368e2d11431d6657b60060de652741976ee121487692cb6275aa29e255dac26",
-  "generated": "2026-09-13T20:48:33+00:00",
+  "generated": "2026-09-14T01:04:18+00:00",
   "geometry": {
     "cropPt": {
       "w": 104.75,

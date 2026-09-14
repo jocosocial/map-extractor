@@ -4,7 +4,7 @@
   "shipName": "Koningsdam",
   "source": "hal-ko-deckplan.pdf",
   "sourceSha256": "58357474426a42a23c2c6d8486d73dc05ab9628c85a1650a9fc4953b513cd7aa",
-  "generated": "2026-09-13T20:48:54+00:00",
+  "generated": "2026-09-14T01:04:40+00:00",
   "geometry": {
     "cropPt": {
       "w": 117.5,
