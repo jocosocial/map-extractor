@@ -170,12 +170,15 @@ def _classify_words(items: list[dict], deck_number: int, warn) -> None:
         m = CABIN_RE.match(text)
         if m:
             number, suffix = int(m.group("number")), m.group("suffix")
-            # The deck 7 owner's suites are lettered sub-units of one room
-            # number (D7000A, D7000D, ... D7000O), and in this typeface the
-            # final O is indistinguishable from a zero - it reads out of the
-            # text layer as "D70000". If the number as parsed isn't a room on
-            # this deck but the number minus its last character is, that
-            # character is the unit letter, not part of the number.
+            # Deck 7 has several staterooms numbered with a trailing letter
+            # (D7000A, D7000D, D7000H, D7000L, D7000N) - independent rooms,
+            # not variants of one another, that happen to share a leading
+            # number under this ship's numbering scheme for them. In this
+            # typeface a trailing "O" is indistinguishable from a zero, so
+            # one of them reads out of the text layer as "D70000" rather
+            # than "D7000O". If the number as parsed isn't a room on this
+            # deck but the number minus its last character is, that
+            # character is the letter, not part of the number.
             if not _cabin_number_valid(number, deck_number) and suffix is None:
                 if _cabin_number_valid(number // 10, deck_number):
                     number, suffix = number // 10, m.group("number")[-1]

@@ -88,9 +88,16 @@ Each label is one printed caption:
 
 `x`/`y`/`w`/`h` are fractions of the image, so they survive any zoom.
 `kind` is `venue` (a named space), `cabin` (a stateroom, with `number`,
-`category` and an optional unit `suffix`), or `facility` (the plans' E/M/W
-elevator and restroom icons). `side` and `region` are derived from where
-the caption sits inside that deck's hull, not from anything printed.
+`category` and an optional trailing-letter `suffix`), or `facility` (the
+plans' E/M/W elevator and restroom icons). `side` and `region` are derived
+from where the caption sits inside that deck's hull, not from anything
+printed.
+
+A `suffix` means the room's printed number ends in a letter (deck 7 has
+several: D7000A, D7000D, D7000H, D7000L, D7000N). These are independent
+staterooms - the shared leading number is just this ship's numbering
+scheme for them, not a sign they're variants, sub-units, or otherwise
+related to one another.
 
 A venue can legitimately appear more than once: the Lido Market is
 captioned port and starboard, the World Stage spans decks 1 through 3.
