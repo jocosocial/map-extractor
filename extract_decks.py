@@ -5,6 +5,11 @@ deck-plan PDFs in ./input into one combined PDF per ship in ./output, named
 after the source file: no title header, no legend column - just the map,
 one deck per page.
 
+Alongside that PDF, each ship also gets a directory of per-deck PNGs and a
+ship.json index of every label printed on every deck (see deckmeta.py), so
+a client app can point at a named venue or stateroom rather than merely
+open a deck.
+
 Every deck of a given ship shares the exact same crop box (in PDF points),
 computed once from the union of decks 1-3's actual ink content (the biggest
 maps in the document, so their bounds safely contain every other deck's).
@@ -13,20 +18,37 @@ across decks, so client apps get consistent framing/scale when switching
 between them.
 
 Usage:
-    python3 extract_decks.py [input_dir] [output_dir]
+    python3 extract_decks.py [input_dir] [output_dir] [--no-pdf|--no-png|--no-json]
 """
+import argparse
+import datetime
+import hashlib
+import json
 import re
-import sys
 from pathlib import Path
 
 import numpy as np
 import pymupdf as fitz
 from scipy import ndimage
 
+import deckmeta
+import venues as venues_module
+
 DEFAULT_INPUT_DIR = Path(__file__).parent / "input"
 DEFAULT_OUTPUT_DIR = Path(__file__).parent / "output"
 
 FILENAME_RE = re.compile(r"^hal-([a-z]+)-deckplan\.pdf$", re.IGNORECASE)
+
+# Ship names for the codes FILENAME_RE pulls out of the input filenames.
+SHIP_NAMES = {"ed": "Eurodam", "ko": "Koningsdam", "na": "Nieuw Amsterdam"}
+
+# ship.json is versioned so a client can refuse an index it predates.
+SCHEMA_VERSION = 1
+
+# Render scale for the per-deck PNGs. The shared crop is ~704 pt tall, so
+# this lands each image near 5,600 px on its long edge - the resolution the
+# existing app assets already use.
+PNG_ZOOM = 8.0
 
 # Working bounding box (PDF points, letter page = 612x792) that safely
 # contains the map column and its title for every deck, before the tighter
@@ -304,7 +326,7 @@ def strip_to_map(page: fitz.Page, keep: fitz.Rect) -> None:
     page.set_cropbox(keep)
 
 
-def remove_plus_symbols(page: fitz.Page) -> None:
+def remove_plus_symbols(page: fitz.Page, font_bytes: dict[str, bytes]) -> None:
     """Connecting-room "+" markers are drawn via a nested Form XObject
     rather than inline vector paths or text, so they don't show up in
     get_drawings() or get_text() at all - detect them from the rendered
@@ -343,9 +365,35 @@ def remove_plus_symbols(page: fitz.Page) -> None:
     if not rects:
         return
 
-    for rect in rects:
-        page.add_redact_annot(rect + (-1, -1, 1, 1), fill=False)
+    # These markers are printed hard against the stateroom numbers on
+    # either side (K6124 + K6131), close enough that their bounding boxes
+    # touch. apply_redactions() drops every character whose box meets a
+    # redaction rect, so redacting the marker alone silently rewrites the
+    # neighboring room numbers in both the rendered map and its text layer
+    # ("K6124" -> "K612"). Take the whole affected label out with the
+    # marker and redraw it afterwards - the same remove-then-restore the
+    # duplicate and corrupted-glyph passes above use.
+    pads = [rect + (-1, -1, 1, 1) for rect in rects]
+    damaged = [
+        span
+        for block in page.get_text("dict")["blocks"] if block["type"] == 0
+        for line in block["lines"] for span in line["spans"]
+        if any(pad.intersects(fitz.Rect(span["bbox"])) for pad in pads)
+    ]
+
+    for pad in pads:
+        page.add_redact_annot(pad, fill=False)
+    for span in damaged:
+        page.add_redact_annot(fitz.Rect(span["bbox"]), fill=False)
     page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_REMOVE, graphics=1)
+
+    font_cache: dict[str, str] = {}
+    for span in damaged:
+        alias = _use_font(page, font_bytes, font_cache, span["font"])
+        page.insert_text(
+            span["origin"], span["text"],
+            fontname=alias, fontsize=span["size"], color=_span_color(span),
+        )
 
 
 def ink_bbox(page: fitz.Page, origin: fitz.Point) -> fitz.Rect:
@@ -361,17 +409,35 @@ def ink_bbox(page: fitz.Page, origin: fitz.Point) -> fitz.Rect:
     return fitz.Rect(x0, y0, x1, y1) + (origin.x, origin.y, origin.x, origin.y)
 
 
-def extract_ship(src_path: Path, out_dir: Path) -> None:
+def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
+                 want_pdf: bool = True, want_png: bool = True, want_json: bool = True,
+                 png_zoom: float = PNG_ZOOM, venues: dict | None = None) -> None:
     src = fitz.open(src_path)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{src_path.stem}_extracted{src_path.suffix}"
+    asset_dir = out_dir / f"hal-{ship_code}"
+    warnings: list[str] = []
 
-    pages = []  # (page_doc, page, keep, tight_bbox)
+    def warn(message: str) -> None:
+        warnings.append(message)
+
+    pages = []  # (page_doc, page, keep, tight_bbox, title)
     for pno in range(src.page_count):
         page_doc = fitz.open()
         page_doc.insert_pdf(src, from_page=pno, to_page=pno)
         page = page_doc[0]
         keep = MAP_RECT & page.rect
+
+        # Read the deck's name and stateroom range before strip_to_map
+        # removes the title block along with the rest of the page chrome.
+        title = deckmeta.parse_deck_title(page, MAP_RECT.x0, MAP_RECT.y0)
+        if not title:
+            warn(f"page {pno + 1}: no deck title found; falling back to page order")
+            title = {"number": pno + 1, "name": None, "title": None,
+                     "roomStart": None, "roomEnd": None}
+        elif title["number"] != pno + 1:
+            warn(f"page {pno + 1}: title says deck {title['number']}; using page order")
+            title["number"] = pno + 1
 
         pristine_word_rects = capture_pristine_word_rects(page)
         font_bytes = preserve_fonts(page)
@@ -383,11 +449,11 @@ def extract_ship(src_path: Path, out_dir: Path) -> None:
         # as one oversized blob and escapes detection, so this needs the
         # text passes above done first. Its own redaction can in turn
         # trigger fresh corruption, so re-run those two once more after.
-        remove_plus_symbols(page)
+        remove_plus_symbols(page, font_bytes)
         fix_corrupted_glyphs(page, font_bytes)
         remove_synthetic_garbage(page, pristine_word_rects)
         tight = ink_bbox(page, keep.top_left)
-        pages.append((page_doc, page, keep, tight))
+        pages.append((page_doc, page, keep, tight, title))
     src.close()
 
     # Shared crop box for every deck in this ship: the union of the anchor
@@ -407,32 +473,118 @@ def extract_ship(src_path: Path, out_dir: Path) -> None:
     y1 = max(y1, max(p[3].y1 for p in pages) + PAD)
     shared = fitz.Rect(x0, y0, x1, y1) & MAP_RECT
 
+    if want_png or want_json:
+        asset_dir.mkdir(parents=True, exist_ok=True)
+
     combined = fitz.open()
-    for i, (page_doc, page, keep, _tight) in enumerate(pages, start=1):
+    decks = []
+    image_sizes = set()
+    for i, (page_doc, page, keep, tight, title) in enumerate(pages, start=1):
         final = shared & keep
         page.set_cropbox(final)
-        combined.insert_pdf(page_doc, from_page=0, to_page=0)
-        page_doc.close()
-        print(f"{out_path.name} deck {i:2d}   {final.width:6.1f} x {final.height:6.1f} pt")
+        if want_pdf:
+            combined.insert_pdf(page_doc, from_page=0, to_page=0)
 
-    combined.save(out_path, garbage=4, deflate=True)
+        image_name = f"deck{i}.png"
+        if want_png:
+            image_sizes.add(deckmeta.render_deck_png(page, asset_dir / image_name, png_zoom))
+
+        if want_json:
+            geometry = deckmeta.deck_geometry(tight, final)
+            decks.append({
+                "number": i,
+                "name": title["name"],
+                "title": title["title"],
+                "roomStart": title["roomStart"],
+                "roomEnd": title["roomEnd"],
+                "image": image_name,
+                **geometry,
+                # Last: labels need the final crop in place, since get_text()
+                # reports coordinates relative to the current crop box.
+                "labels": deckmeta.harvest_labels(page, i, geometry, warn),
+            })
+
+        page_doc.close()
+        print(f"hal-{ship_code} deck {i:2d}   {final.width:6.1f} x {final.height:6.1f} pt")
+
+    if want_pdf:
+        combined.save(out_path, garbage=4, deflate=True)
     combined.close()
 
+    # One shared crop means one image size for every deck; the client relies
+    # on a single transform across the whole ship, so a mismatch here is a
+    # correctness bug, not a cosmetic one.
+    if want_png and len(image_sizes) > 1:
+        raise RuntimeError(f"decks rendered at differing sizes: {sorted(image_sizes)}")
 
-def extract(input_dir: Path, output_dir: Path) -> None:
+    if want_json:
+        venues_module.apply_overlays(ship_code, decks, venues or {}, warn)
+        write_ship_json(asset_dir, src_path, ship_code, shared,
+                        image_sizes.pop() if image_sizes else None, png_zoom, decks)
+
+    for message in warnings:
+        print(f"  warning: {message}")
+
+
+def write_ship_json(asset_dir: Path, src_path: Path, ship_code: str, crop: fitz.Rect,
+                    image_size: tuple[int, int] | None, png_zoom: float,
+                    decks: list[dict]) -> None:
+    """Emit the per-ship index. Coordinates in it are normalized to the
+    shared crop, so they address the PDF page and the rendered PNG alike."""
+    doc = {
+        "schemaVersion": SCHEMA_VERSION,
+        "ship": ship_code,
+        "shipName": SHIP_NAMES.get(ship_code),
+        "source": src_path.name,
+        "sourceSha256": hashlib.sha256(src_path.read_bytes()).hexdigest(),
+        "generated": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+        "geometry": {
+            "cropPt": {"w": round(crop.width, 3), "h": round(crop.height, 3)},
+            "imagePx": ({"w": image_size[0], "h": image_size[1]} if image_size else None),
+            "zoom": png_zoom,
+            # The plans are drawn bow-up; every side/region in this file is
+            # derived from that geometry, not from any printed caption.
+            "orientation": {"forward": "top", "port": "left"},
+        },
+        "decks": decks,
+    }
+    path = asset_dir / "ship.json"
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    labels = sum(len(d["labels"]) for d in decks)
+    print(f"{path.relative_to(asset_dir.parent)}  {len(decks)} decks, {labels} labels")
+
+
+def extract(input_dir: Path, output_dir: Path, **kwargs) -> None:
     pdfs = sorted(input_dir.glob("*.pdf"))
     if not pdfs:
         print(f"No PDFs found in {input_dir}")
         return
 
+    venues = venues_module.load_venues()
     for pdf_path in pdfs:
-        if not FILENAME_RE.match(pdf_path.name):
+        match = FILENAME_RE.match(pdf_path.name)
+        if not match:
             print(f"Skipping {pdf_path.name!r}: doesn't match hal-<code>-deckplan.pdf")
             continue
-        extract_ship(pdf_path, output_dir)
+        extract_ship(pdf_path, output_dir, match.group(1).lower(), venues=venues, **kwargs)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    parser.add_argument("input_dir", nargs="?", type=Path, default=DEFAULT_INPUT_DIR)
+    parser.add_argument("output_dir", nargs="?", type=Path, default=DEFAULT_OUTPUT_DIR)
+    parser.add_argument("--no-pdf", dest="want_pdf", action="store_false",
+                        help="skip the combined per-ship PDF")
+    parser.add_argument("--no-png", dest="want_png", action="store_false",
+                        help="skip the per-deck PNGs")
+    parser.add_argument("--no-json", dest="want_json", action="store_false",
+                        help="skip the ship.json label index")
+    parser.add_argument("--zoom", dest="png_zoom", type=float, default=PNG_ZOOM,
+                        help=f"PNG render scale (default {PNG_ZOOM})")
+    args = parser.parse_args()
+    extract(args.input_dir, args.output_dir, want_pdf=args.want_pdf,
+            want_png=args.want_png, want_json=args.want_json, png_zoom=args.png_zoom)
 
 
 if __name__ == "__main__":
-    input_dir = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_INPUT_DIR
-    output_dir = Path(sys.argv[2]) if len(sys.argv) > 2 else DEFAULT_OUTPUT_DIR
-    extract(input_dir, output_dir)
+    main()

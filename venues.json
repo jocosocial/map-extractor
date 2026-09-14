@@ -1,0 +1,231 @@
+{
+  "_comment": [
+    "JoCo product knowledge layered onto the labels extracted from the HAL plans.",
+    "Keyed by ship code, then by the slug the extractor derives from the printed",
+    "caption. 'matches' holds Sched-style location strings exactly as the schedule",
+    "feed spells them, so a client can resolve an event location without guessing.",
+    "See venues.py for what each field does. A slug listed here that matches no",
+    "label is reported at the end of a run - that is the signal HAL renamed or",
+    "dropped a venue."
+  ],
+  "ed": {
+    "world_stage": {
+      "aliases": [
+        "Main Stage",
+        "The Main Stage",
+        "Mainstage"
+      ],
+      "matches": [
+        "World Stage, Deck 2, Forward",
+        "Main Stage, Deck 2, Forward"
+      ]
+    },
+    "atrium": {
+      "matches": [
+        "Atrium, Deck 1, Midship"
+      ]
+    },
+    "casino": {
+      "matches": [
+        "Casino, Deck 2, Forward"
+      ]
+    },
+    "billboard_onboard": {
+      "matches": [
+        "Billboard Onboard, Deck 2, Forward"
+      ]
+    },
+    "rolling_stone_lounge": {
+      "matches": [
+        "Rolling Stone Lounge, Deck 2, Midship"
+      ]
+    },
+    "pinnacle_bar": {
+      "matches": [
+        "Pinnacle Bar, Deck 2, Midship"
+      ]
+    },
+    "pinnacle_grill": {
+      "aliases": [
+        "Pinnacle Restaurant"
+      ],
+      "matches": [
+        "Pinnacle Restaurant, Deck 2, Midship"
+      ]
+    },
+    "art_gallery": {
+      "aliases": [
+        "Gallery Bar"
+      ],
+      "matches": [
+        "Gallery Bar, Deck 2, Forward"
+      ]
+    },
+    "explorers_lounge": {
+      "matches": [
+        "Explorer's Lounge, Deck 2, Aft"
+      ]
+    },
+    "portrait_studio": {
+      "aliases": [
+        "Crafting Room"
+      ],
+      "matches": [
+        "Crafting Room, Deck 2, Midship"
+      ]
+    },
+    "dining_room": {
+      "name": "Main Dining Room",
+      "aliases": [
+        "Dining Room",
+        "Lower Main Dining Room",
+        "Upper Main Dining Room"
+      ],
+      "matches": [
+        "Lower Main Dining Room, Deck 2, Aft",
+        "Upper Main Dining Room, Deck 3, Aft"
+      ]
+    },
+    "ocean_bar": {
+      "matches": [
+        "Ocean Bar, Deck 3, Midship"
+      ]
+    },
+    "stuyvesant": {
+      "name": "Stuyvesant Room",
+      "aliases": [
+        "Stuyvesant Room"
+      ]
+    },
+    "half_moon": {
+      "name": "Half Moon Room",
+      "aliases": [
+        "Half Moon Room"
+      ]
+    },
+    "hudson": {
+      "name": "Hudson Room",
+      "aliases": [
+        "Hudson Room"
+      ]
+    },
+    "fitness_center": {
+      "matches": [
+        "Fitness Center, Deck 9, Forward"
+      ]
+    },
+    "lido_bar": {
+      "matches": [
+        "Lido Bar, Deck 9, Midship"
+      ]
+    },
+    "lido_pool": {
+      "aliases": [
+        "Lido Pool Area"
+      ],
+      "matches": [
+        "Lido Pool Area, Deck 9, Midship"
+      ]
+    },
+    "lido_market": {
+      "matches": [
+        "Lido Market, Deck 9, Aft"
+      ]
+    },
+    "sea_view_bar": {
+      "matches": [
+        "Sea View Bar, Deck 9, Aft"
+      ]
+    },
+    "sea_view_pool": {
+      "aliases": [
+        "Sea View Pool Area"
+      ],
+      "matches": [
+        "Sea View Pool Area, Deck 9, Aft"
+      ]
+    },
+    "canaletto": {
+      "aliases": [
+        "Canaletto Restaurant"
+      ],
+      "matches": [
+        "Canaletto Restaurant, Deck 9, Midship"
+      ]
+    },
+    "dive_in": {
+      "name": "Dive-In"
+    },
+    "new_york_pizza": {
+      "name": "New York Pizza"
+    },
+    "high_score": {
+      "name": "High Score Arcade",
+      "aliases": [
+        "High Score Arcade",
+        "Arcade"
+      ],
+      "matches": [
+        "High Score Arcade, Deck 10, Midship"
+      ]
+    },
+    "crows_nest": {
+      "name": "Crow's Nest",
+      "aliases": [
+        "Ten Forward",
+        "Cafe",
+        "Café"
+      ],
+      "matches": [
+        "Crow's Nest (Ten Forward), Deck 11, Forward"
+      ]
+    },
+    "tamarind": {
+      "aliases": [
+        "Tamarind Restaurant"
+      ],
+      "matches": [
+        "Tamarind Restaurant, Deck 11, Midship"
+      ]
+    },
+    "sushi_bar": {
+      "aliases": [
+        "Morimoto Restaurant",
+        "Nami Sushi"
+      ],
+      "matches": [
+        "Morimoto Restaurant, Deck 11, Midship"
+      ]
+    },
+    "sport_court": {
+      "name": "Sports Court",
+      "aliases": [
+        "Sports Court"
+      ],
+      "matches": [
+        "Sports Court, Deck 11, Forward"
+      ]
+    },
+    "shore_excrusions": {
+      "name": "Shore Excursions",
+      "aliases": [
+        "Shore Excursions"
+      ]
+    },
+    "spa_salon": {
+      "name": "Spa & Salon"
+    },
+    "guest_services": {
+      "aliases": [
+        "Front Desk"
+      ]
+    },
+    "_gaps": {
+      "_comment": "Locations Tricordarr suggests that the Eurodam plan prints no caption for, so they cannot be pointed at. Checked, not overlooked.",
+      "Shuffleboard Court, Deck 10, Midship": "deck 10 aft sports area is unlabeled on the plan",
+      "Hang 10, Deck 10, Midship": "the waterslide is drawn but not captioned",
+      "Ready Room, Deck 11, Forward": "a JoCo name with no Holland America counterpart on this plan",
+      "Observation (Sun) Deck, Deck 12, Forward": "the Eurodam plan has 11 decks; there is no deck 12"
+    }
+  }
+}
