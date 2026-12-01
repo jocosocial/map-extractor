@@ -30,9 +30,10 @@ the extractor's output along with any app changes that depend on it.
 Two things are set up by hand:
 
 1. In the repository's Pages settings, set the source to GitHub Actions.
-2. Add a DNS `CNAME` record pointing `map.twitarr.com` at `jocosocial.github.io`. `public/CNAME`
-   tells Pages the custom domain on every deploy. Once DNS resolves, turn on "Enforce HTTPS" in
-   the Pages settings.
+2. Add a DNS `CNAME` record pointing `map.twitarr.com` at `jocosocial.github.io`, then enter
+   `map.twitarr.com` as the custom domain in the Pages settings. Pages ignores `CNAME` files when
+   it's deployed from a workflow, so the setting is what counts; `public/CNAME` is only a record
+   of the domain. Once the certificate is issued, turn on "Enforce HTTPS" there too.
 
 Data
 ----
