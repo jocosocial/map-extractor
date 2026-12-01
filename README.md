@@ -87,6 +87,12 @@ Each label is one printed caption:
 ```
 
 `x`/`y`/`w`/`h` are fractions of the image, so they survive any zoom.
+
+Cabins also carry a `block`: the colored fill the plan paints behind the
+cabin, in the same fractional units. HAL draws one fill per run of
+same-category rooms rather than one per room, and no fill mixes categories,
+so cabins sharing a `block` are one contiguous group of rooms. That's what
+the web viewer highlights.
 `kind` is `venue` (a named space), `cabin` (a stateroom, with `number`,
 `category` and an optional trailing-letter `suffix`), or `facility` (the
 plans' E/M/W elevator and restroom icons). `side` and `region` are derived
@@ -102,6 +108,14 @@ related to one another.
 A venue can legitimately appear more than once: the Lido Market is
 captioned port and starboard, the World Stage spans decks 1 through 3.
 Every occurrence is its own entry.
+
+## Web viewer
+
+`web/` is a small React + MUI app (same stack and theme as
+[landarr](https://github.com/jocosocial/landarr)) for browsing the output:
+pick a ship, scroll through its decks, and highlight where a cabin category
+is. It reads `output/` directly, so rerunning the extractor is all it takes
+to update it. See [web/README.md](web/README.md).
 
 ## Adding a venue alias
 

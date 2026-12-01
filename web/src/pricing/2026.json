@@ -1,0 +1,239 @@
+{
+  "voyage": "2026",
+  "ship": "hal-na",
+  "dates": "March 21-28, 2026",
+  "source": "https://jococruise.com/2026pricing",
+  "note": "perGuest[n] is the price per person for n+1 guests (the sale price when there is one); null means that occupancy isn't offered.",
+  "groups": [
+    {
+      "name": "Pinnacle Suite",
+      "size": "1357 sq ft incl. verandah",
+      "soldOut": true,
+      "image": "2026/pinnacle-suite.jpg",
+      "categories": [
+        {
+          "code": "PS",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Neptune Suite",
+      "size": "506-590 sq ft incl. verandah",
+      "soldOut": true,
+      "image": "2026/neptune-suite.jpg",
+      "categories": [
+        {
+          "code": "SA",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "SB",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "SC",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "SQ",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Signature Suite",
+      "size": "273-456 sq ft incl. verandah",
+      "soldOut": true,
+      "image": "2026/signature-suite.jpg",
+      "categories": [
+        {
+          "code": "SS",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "SU",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "SY",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "SZ",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Verandah",
+      "size": "213\u2013379 sq ft incl. verandah",
+      "soldOut": true,
+      "image": "2026/verandah.jpg",
+      "categories": [
+        {
+          "code": "VQ",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VT",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "V",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VA",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VB",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VC",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VD",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VE",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VF",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "VH",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Ocean View",
+      "size": "169-267 sq ft",
+      "soldOut": true,
+      "image": "2026/ocean-view.jpg",
+      "categories": [
+        {
+          "code": "CQ",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "C",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "D",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "DD",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "E",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "F",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "G",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "H",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "HH",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Interior",
+      "size": "141-284 sq ft",
+      "soldOut": true,
+      "image": "2026/interior.jpg",
+      "categories": [
+        {
+          "code": "IQ",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "I",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "J",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "K",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "L",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "M",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "MM",
+          "perGuest": [],
+          "soldOut": true
+        },
+        {
+          "code": "N",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ],
+      "contactUs": true
+    }
+  ],
+  "codesFrom": "2027 (hal-ed) for sections with no price table"
+}

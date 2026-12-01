@@ -75,6 +75,10 @@ CATEGORY_GAP = (-2.0, 3.0)
 # their label centered on the keel and belong to neither side.
 CENTER_BAND = 0.08
 
+# A fill counts as a category's colored room block, rather than the grey
+# corridors or white decking, when its RGB channels spread at least this much.
+BLOCK_MIN_SATURATION = 0.04
+
 
 def slugify(text: str) -> str:
     """Stable machine key for a venue: "EXPLORER'S LOUNGE" -> explorers_lounge.
@@ -284,6 +288,20 @@ def deck_geometry(tight: fitz.Rect, crop: fitz.Rect) -> dict:
     }
 
 
+def _room_blocks(page: fitz.Page) -> list[fitz.Rect]:
+    """The colored fills the plans paint behind staterooms. HAL draws one
+    fill per run of same-category rooms (not one per room), and every fill
+    holds a single category, so a cabin's block is the fill under its label."""
+    return [d["rect"] for d in page.get_drawings()
+            if d.get("fill") and max(d["fill"]) - min(d["fill"]) >= BLOCK_MIN_SATURATION]
+
+
+def _block_for(blocks: list[fitz.Rect], box: fitz.Rect) -> fitz.Rect | None:
+    center = (box.tl + box.br) / 2
+    hits = [b for b in blocks if b.contains(center)]
+    return min(hits, key=lambda b: b.width * b.height) if hits else None
+
+
 def harvest_labels(page: fitz.Page, deck_number: int, geometry: dict, warn) -> list[dict]:
     """Index every label printed on this deck. Must run after every
     redaction pass and after the final crop, so the text is fully repaired
@@ -318,6 +336,12 @@ def harvest_labels(page: fitz.Page, deck_number: int, geometry: dict, warn) -> l
             "kind": "venue", "slug": slugify(flat), "name": titlecase(flat),
             "number": None, "category": None, "suffix": None}))
 
+    blocks = _room_blocks(page)
+
+    def normalized(r: fitz.Rect) -> dict:
+        return {"x": round(r.x0 / page.rect.width, 5), "y": round(r.y0 / page.rect.height, 5),
+                "w": round(r.width / page.rect.width, 5), "h": round(r.height / page.rect.height, 5)}
+
     labels = []
     for box, raw, entry in entries:
         x = box.x0 / page.rect.width
@@ -343,6 +367,11 @@ def harvest_labels(page: fitz.Page, deck_number: int, geometry: dict, warn) -> l
             "side": side, "region": region,
             "aliases": [], "matches": [],
         })
+        if entry["kind"] == "cabin":
+            block = _block_for(blocks, box)
+            if block is None:
+                warn(f"deck {deck_number}: no room block behind {raw!r}")
+            entry["block"] = normalized(block) if block else None
         labels.append(entry)
 
     labels.sort(key=lambda e: (e["y"], e["x"]))

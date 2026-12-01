@@ -1,0 +1,403 @@
+{
+  "voyage": "2027",
+  "ship": "hal-ed",
+  "dates": "February 20-27, 2027",
+  "source": "https://jococruise.com/2027pricing",
+  "note": "perGuest[n] is the price per person for n+1 guests (the sale price when there is one); null means that occupancy isn't offered.",
+  "groups": [
+    {
+      "name": "Signature Suite",
+      "size": "273-456 sq ft incl. verandah",
+      "soldOut": false,
+      "image": "2027/signature-suite.jpg",
+      "categories": [
+        {
+          "code": "SS",
+          "perGuest": [
+            9097.0,
+            4709.0,
+            3534.33,
+            2947.0
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "SU",
+          "perGuest": [
+            9383.0,
+            4852.0,
+            3629.67,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "SY",
+          "perGuest": [
+            8463.0,
+            4392.0,
+            3323.0,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "SZ",
+          "perGuest": [
+            8093.0,
+            4207.0,
+            3199.67,
+            null
+          ],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Verandah",
+      "size": "213\u2013379 sq ft incl. verandah",
+      "soldOut": false,
+      "image": "2027/verandah.jpg",
+      "categories": [
+        {
+          "code": "VQ",
+          "perGuest": [
+            6609.0,
+            3465.0,
+            null,
+            null
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "VT",
+          "perGuest": [
+            6541.0,
+            3431.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "V",
+          "perGuest": [
+            6487.0,
+            3404.0,
+            2664.33,
+            2294.5
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "VA",
+          "perGuest": [
+            6347.0,
+            3334.0,
+            2617.67,
+            null
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "VB",
+          "perGuest": [
+            6219.0,
+            3270.0,
+            2575.0,
+            2227.5
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "VC",
+          "perGuest": [
+            6089.0,
+            3205.0,
+            2531.67,
+            2195.0
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "VD",
+          "perGuest": [
+            5887.0,
+            3104.0,
+            2464.33,
+            2144.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "VE",
+          "perGuest": [
+            5847.0,
+            3084.0,
+            2451.0,
+            2134.5
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "VF",
+          "perGuest": [
+            5747.0,
+            3034.0,
+            2417.67,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "VH",
+          "perGuest": [
+            5627.0,
+            2974.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Ocean View",
+      "size": "169-267 sq ft",
+      "soldOut": false,
+      "image": "2027/ocean-view.jpg",
+      "categories": [
+        {
+          "code": "CQ",
+          "perGuest": [
+            5413.0,
+            2867.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "C",
+          "perGuest": [
+            5347.0,
+            2834.0,
+            2284.33,
+            2009.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "D",
+          "perGuest": [
+            5215.0,
+            2768.0,
+            2240.33,
+            1976.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "DD",
+          "perGuest": [
+            5099.0,
+            2710.0,
+            2201.67,
+            1947.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "E",
+          "perGuest": [
+            5027.0,
+            2674.0,
+            2177.67,
+            1929.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "F",
+          "perGuest": [
+            4981.0,
+            2651.0,
+            2162.33,
+            1918.0
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "G",
+          "perGuest": [
+            4837.0,
+            2579.0,
+            2114.33,
+            null
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "H",
+          "perGuest": [
+            4749.0,
+            2535.0,
+            null,
+            null
+          ],
+          "soldOut": false
+        },
+        {
+          "code": "HH",
+          "perGuest": [
+            4657.0,
+            2489.0,
+            2054.33,
+            null
+          ],
+          "soldOut": false
+        }
+      ]
+    },
+    {
+      "name": "Interior",
+      "size": "141-284 sq ft",
+      "soldOut": false,
+      "image": "2027/interior.jpg",
+      "categories": [
+        {
+          "code": "IQ",
+          "perGuest": [
+            4501.0,
+            2411.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "I",
+          "perGuest": [
+            4445.0,
+            2383.0,
+            1983.67,
+            1784.0
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "J",
+          "perGuest": [
+            4343.0,
+            2332.0,
+            1949.67,
+            1758.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "K",
+          "perGuest": [
+            4255.0,
+            2288.0,
+            1920.33,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "L",
+          "perGuest": [
+            4163.0,
+            2242.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "M",
+          "perGuest": [
+            4025.0,
+            2173.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "MM",
+          "perGuest": [
+            3923.0,
+            2122.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "N",
+          "perGuest": [
+            3813.0,
+            2067.0,
+            null,
+            null
+          ],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Pinnacle Suite",
+      "size": "1357 sq ft incl. verandah",
+      "soldOut": true,
+      "image": "2027/pinnacle-suite.jpg",
+      "categories": [
+        {
+          "code": "PS",
+          "perGuest": [],
+          "soldOut": true
+        }
+      ]
+    },
+    {
+      "name": "Neptune Suite",
+      "size": "506-590 sq ft incl. verandah",
+      "soldOut": false,
+      "image": "2027/neptune-suite.jpg",
+      "categories": [
+        {
+          "code": "SA",
+          "perGuest": [
+            11617.0,
+            5969.0,
+            4374.33,
+            3577.0
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "SB",
+          "perGuest": [
+            11283.0,
+            5802.0,
+            4263.0,
+            3493.5
+          ],
+          "soldOut": true
+        },
+        {
+          "code": "SC",
+          "perGuest": [
+            10763.0,
+            5542.0,
+            4089.67,
+            3363.5
+          ],
+          "soldOut": true
+        }
+      ],
+      "contactUs": true
+    }
+  ]
+}
