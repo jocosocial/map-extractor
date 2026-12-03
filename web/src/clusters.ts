@@ -35,7 +35,7 @@ export interface Cluster extends Box {
 
 // Blocks closer than this (in PDF points) are one cluster. Rooms sharing a wall touch exactly;
 // the narrowest corridor between blocks on these plans is about 3.5pt.
-const TOUCH_PT = 1.2;
+export const TOUCH_PT = 1.2;
 
 /**
  * Groups one category's cabins on a deck into the blocks of rooms a person would point at.
@@ -62,7 +62,12 @@ export const clustersFor = (ship: Ship, deck: Deck, category: string, color: str
     cluster.cabins.push(label);
   }
 
-  const clusters = [...byBlock.values()];
+  return mergeTouching([...byBlock.values()], gap);
+};
+
+/** Merges clusters whose boxes touch (within `gap` image pixels), sorted top to bottom. */
+export const mergeTouching = (input: Cluster[], gap: number): Cluster[] => {
+  const clusters = [...input];
   const boxesTouch = (a: Box, b: Box) =>
     a.x <= b.x + b.w + gap && b.x <= a.x + a.w + gap && a.y <= b.y + b.h + gap && b.y <= a.y + a.h + gap;
   const touches = (a: Cluster, b: Cluster) => a.blocks.some(p => b.blocks.some(q => boxesTouch(p, q)));
@@ -95,3 +100,50 @@ export const clustersFor = (ship: Ship, deck: Deck, category: string, color: str
 
   return clusters.sort((a, b) => a.y - b.y || a.x - b.x);
 };
+
+/**
+ * SVG path data for the outline of a union of boxes: just its outer edges, not the walls between
+ * the boxes inside it. Each box grows by `snap` first so the narrow gaps the plans leave between
+ * neighbouring fills close up rather than showing as seams.
+ */
+export const outlinePath = (boxes: Box[], snap: number): string => {
+  const grown = boxes.map(b => ({x0: b.x - snap, y0: b.y - snap, x1: b.x + b.w + snap, y1: b.y + b.h + snap}));
+  const xs = [...new Set(grown.flatMap(b => [b.x0, b.x1]))].sort((a, b) => a - b);
+  const ys = [...new Set(grown.flatMap(b => [b.y0, b.y1]))].sort((a, b) => a - b);
+  // Which cells of the grid the box edges make are inside the union.
+  const filled = ys.slice(1).map((_, j) =>
+    xs.slice(1).map((_, i) => {
+      const cx = (xs[i] + xs[i + 1]) / 2;
+      const cy = (ys[j] + ys[j + 1]) / 2;
+      return grown.some(b => cx > b.x0 && cx < b.x1 && cy > b.y0 && cy < b.y1);
+    }),
+  );
+  const inside = (i: number, j: number) => Boolean(filled[j]?.[i]);
+
+  // An edge is outline where it has filled on one side only; runs of them join into one segment.
+  const parts: string[] = [];
+  for (let j = 0; j < ys.length; j++) {
+    let start: number | undefined;
+    for (let i = 0; i <= xs.length - 1; i++) {
+      const edge = i < xs.length - 1 && inside(i, j - 1) !== inside(i, j);
+      if (edge && start === undefined) start = xs[i];
+      if (!edge && start !== undefined) {
+        parts.push(`M${start} ${ys[j]}H${xs[i]}`);
+        start = undefined;
+      }
+    }
+  }
+  for (let i = 0; i < xs.length; i++) {
+    let start: number | undefined;
+    for (let j = 0; j <= ys.length - 1; j++) {
+      const edge = j < ys.length - 1 && inside(i - 1, j) !== inside(i, j);
+      if (edge && start === undefined) start = ys[j];
+      if (!edge && start !== undefined) {
+        parts.push(`M${xs[i]} ${start}V${ys[j]}`);
+        start = undefined;
+      }
+    }
+  }
+  return parts.join('');
+};
+

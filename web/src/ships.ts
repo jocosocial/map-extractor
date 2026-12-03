@@ -24,6 +24,35 @@ export interface Label extends Rect {
   suffix?: string | null;
   /** Other names for a venue, from venues.json. */
   aliases?: string[];
+  /** Cabins only: keys into the ship's `staterooms.features`, from the symbols printed on the room. */
+  features?: string[];
+  /** Cabins only: per-feature detail for this room ("Roll-in shower only"). */
+  featureNotes?: Record<string, string>;
+  /** Cabins only: the rooms this one connects to, as number plus suffix ("7044"). */
+  connectsTo?: string[];
+  /** Cabins only: things the brochure says about this room alone. */
+  notes?: string[];
+}
+
+/** One of the deck plans' stateroom symbols, from the legend beside the map. */
+export interface StateroomFeature {
+  key: string;
+  label: string;
+  /** The legend's full text after the label (the accessibility entries list their rooms here). */
+  detail: string | null;
+  group: 'stateroom' | 'accessibility';
+}
+
+/** What the deck plans say about every room in one category. */
+export interface StateroomCategory {
+  code: string;
+  /** The brochure's heading ("Verandah Suites"). */
+  section: string | null;
+  name: string;
+  description: string;
+  area: {min: number; max: number; note: string | null} | null;
+  /** Statements about the whole category ("All VH-category staterooms have partially obstructed views."). */
+  notes: string[];
 }
 
 export interface Deck {
@@ -40,6 +69,12 @@ export interface Ship {
   ship: string;
   shipName: string;
   geometry: {imagePx: {w: number; h: number}; zoom: number};
+  staterooms: {
+    /** What every stateroom has. */
+    intro: string | null;
+    features: StateroomFeature[];
+    categories: Record<string, StateroomCategory>;
+  };
   decks: Deck[];
 }
 
@@ -62,3 +97,6 @@ export const loadShip = (id: string): Promise<Ship> | undefined =>
   shipLoaders[`../../output/${id}/ship.json`]?.();
 
 export const deckImageUrl = (shipId: string, deck: Deck) => deckImages[`../../output/${shipId}/${deck.image}`];
+
+/** A cabin's stateroom number as printed, with any trailing letter ("7000A"). */
+export const cabinId = (label: Label) => `${label.number}${label.suffix ?? ''}`;

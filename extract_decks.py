@@ -31,6 +31,7 @@ import numpy as np
 import pymupdf as fitz
 from scipy import ndimage
 
+import cabininfo
 import deckmeta
 import venues as venues_module
 
@@ -421,7 +422,9 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
     def warn(message: str) -> None:
         warnings.append(message)
 
-    pages = []  # (page_doc, page, keep, tight_bbox, title)
+    pages = []  # (page_doc, page, keep, tight_bbox, title, symbols)
+    legend = None
+    categories: dict[str, dict] = {}
     for pno in range(src.page_count):
         page_doc = fitz.open()
         page_doc.insert_pdf(src, from_page=pno, to_page=pno)
@@ -439,6 +442,19 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
             warn(f"page {pno + 1}: title says deck {title['number']}; using page order")
             title["number"] = pno + 1
 
+        # Stateroom details, read off the untouched page: the legend and
+        # category columns are about to be stripped, and the map symbols
+        # (connecting crosses especially) removed or damaged.
+        textless_doc, textless = cabininfo.textless_page(src, pno)
+        if legend is None or not legend["features"]:
+            legend = cabininfo.parse_legend(page, textless)
+        for code, info in cabininfo.parse_categories(page).items():
+            if code in categories and categories[code] != info:
+                warn(f"page {pno + 1}: category {code} is described differently than before")
+            categories.setdefault(code, info)
+        symbols = cabininfo.detect_symbols(textless, legend["templates"], warn)
+        textless_doc.close()
+
         pristine_word_rects = capture_pristine_word_rects(page)
         font_bytes = preserve_fonts(page)
         dedupe_labels(page, font_bytes)
@@ -453,7 +469,7 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
         fix_corrupted_glyphs(page, font_bytes)
         remove_synthetic_garbage(page, pristine_word_rects)
         tight = ink_bbox(page, keep.top_left)
-        pages.append((page_doc, page, keep, tight, title))
+        pages.append((page_doc, page, keep, tight, title, symbols))
     src.close()
 
     # Shared crop box for every deck in this ship: the union of the anchor
@@ -478,8 +494,9 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
 
     combined = fitz.open()
     decks = []
+    assignments = []
     image_sizes = set()
-    for i, (page_doc, page, keep, tight, title) in enumerate(pages, start=1):
+    for i, (page_doc, page, keep, tight, title, symbols) in enumerate(pages, start=1):
         final = shared & keep
         page.set_cropbox(final)
         if want_pdf:
@@ -489,9 +506,18 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
         if want_png:
             hull_x_pt = (tight.x0 - final.x0, tight.x1 - final.x0)
             image_sizes.add(deckmeta.render_deck_png(page, asset_dir / image_name, png_zoom, hull_x_pt))
+        elif (asset_dir / image_name).exists():
+            # Not re-rendered, but ship.json still has to describe the PNG that's there: clients
+            # need imagePx to place anything on it.
+            existing = fitz.Pixmap(str(asset_dir / image_name))
+            image_sizes.add((existing.width, existing.height))
 
         if want_json:
             geometry = deckmeta.deck_geometry(tight, final)
+            # Last: labels need the final crop in place, since get_text()
+            # reports coordinates relative to the current crop box.
+            labels = deckmeta.harvest_labels(page, i, geometry, warn)
+            assignments += cabininfo.assign_symbols(labels, symbols, final, i, warn)
             decks.append({
                 "number": i,
                 "name": title["name"],
@@ -500,9 +526,7 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
                 "roomEnd": title["roomEnd"],
                 "image": image_name,
                 **geometry,
-                # Last: labels need the final crop in place, since get_text()
-                # reports coordinates relative to the current crop box.
-                "labels": deckmeta.harvest_labels(page, i, geometry, warn),
+                "labels": labels,
             })
 
         page_doc.close()
@@ -520,8 +544,11 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
 
     if want_json:
         venues_module.apply_overlays(ship_code, decks, venues or {}, warn)
+        cabininfo.apply_symbols(assignments, [l for d in decks for l in d["labels"]], warn)
+        cabininfo.apply_text_references(decks, legend, categories, warn)
         write_ship_json(asset_dir, src_path, ship_code, shared,
-                        image_sizes.pop() if image_sizes else None, png_zoom, decks)
+                        image_sizes.pop() if image_sizes else None, png_zoom, decks,
+                        legend, categories)
 
     for message in warnings:
         print(f"  warning: {message}")
@@ -529,7 +556,7 @@ def extract_ship(src_path: Path, out_dir: Path, ship_code: str, *,
 
 def write_ship_json(asset_dir: Path, src_path: Path, ship_code: str, crop: fitz.Rect,
                     image_size: tuple[int, int] | None, png_zoom: float,
-                    decks: list[dict]) -> None:
+                    decks: list[dict], legend: dict, categories: dict) -> None:
     """Emit the per-ship index. Coordinates in it are normalized to the
     shared crop, so they address the PDF page and the rendered PNG alike."""
     doc = {
@@ -546,6 +573,15 @@ def write_ship_json(asset_dir: Path, src_path: Path, ship_code: str, crop: fitz.
             # The plans are drawn bow-up; every side/region in this file is
             # derived from that geometry, not from any printed caption.
             "orientation": {"forward": "top", "port": "left"},
+        },
+        # What the brochure says about staterooms generally ("intro"), what
+        # each map symbol means ("features", keyed as in a cabin's
+        # "features"), and each category's description.
+        "staterooms": {
+            "intro": legend["intro"],
+            "features": [{k: f[k] for k in ("key", "label", "detail", "group")}
+                         for f in legend["features"]],
+            "categories": categories,
         },
         "decks": decks,
     }

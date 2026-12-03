@@ -143,7 +143,7 @@ export const familyCabins = (groups: CategoryGroup[]) => {
   return {codes: family.map(c => c.code), guests: Math.min(...family.map(capacity))};
 };
 
-// Fully aft cabins are the row across the very stern, looking straight back off the ship, plus the
+// Aft-facing cabins are the row across the very stern, looking straight back off the ship, plus the
 // corner suites that wrap around each end of it. On the plans the row is a run of at least three
 // cabins packed edge to edge at one height, near the end of the hull, with no cabins behind it. (A
 // normal cross-section near the stern also lines up, but has corridors between its cabins; an
@@ -155,9 +155,9 @@ const PACKED_GAP = 0.02; // of the image width
 const TOUCHING = 0.01; // of the image width
 const MIN_ROW = 3;
 
-/** Codes of categories with at least one cabin facing straight aft, in deck order. */
-export const fullyAftCodes = (ship: Ship) => {
-  const codes = new Set<string>();
+/** Every cabin facing straight aft. */
+export const aftFacingCabins = (ship: Ship) => {
+  const found = new Set<Label>();
   const middle = (label: Label) => label.y + label.h / 2;
   const block = (label: Label) => label.block ?? label;
 
@@ -196,10 +196,10 @@ export const fullyAftCodes = (ship: Ship) => {
           !anythingBehind(c.x, c.x + c.w, middle(c))
         );
       });
-      for (const cabin of [...run, ...corners]) if (cabin.category) codes.add(cabin.category);
+      for (const cabin of [...run, ...corners]) found.add(cabin);
     }
   }
-  return [...codes];
+  return found;
 };
 
 export const findCategory = (groups: CategoryGroup[], code: string | undefined) => {

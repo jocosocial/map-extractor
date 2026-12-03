@@ -71,8 +71,8 @@ interface CategoryPickerProps {
   /** Picked categories, in pick order. */
   selected: string[];
   onToggle: (code: string) => void;
-  /** Categories with cabins facing straight aft. */
-  aftCodes: string[];
+  /** Cabin filters (accessible, connecting...) this ship has cabins for, and how many each. */
+  filters: {key: string; name: string; description: string; count: number}[];
   /** Replaces the selection. */
   onSelectMany: (codes: string[]) => void;
   onClear: () => void;
@@ -94,7 +94,7 @@ export const CategoryPicker = ({
   selected,
   onToggle,
   onSelectMany,
-  aftCodes,
+  filters,
   onClear,
   colorOf,
   subtitle,
@@ -123,24 +123,26 @@ export const CategoryPicker = ({
   const family = familyCabins(groups);
   const quickPicks = [
     {
-      name: 'Solo cabins',
+      name: 'Solo Categories',
       codes: solo,
       description: 'sold for one guest only',
       // Adding solo or family cabins also shows their prices.
       guests: 1,
     },
     {
-      name: 'Family cabins',
+      name: 'Family Categories',
       codes: family.codes,
       description: `up to ${family.guests} guests`,
       guests: family.guests,
     },
-    {
-      name: 'Fully aft',
-      codes: aftCodes,
-      description: 'facing straight off the stern',
+    // These pick individual cabins, not categories; each is one key in the selection.
+    ...filters.map(filter => ({
+      name: filter.name,
+      codes: filter.count ? [filter.key] : [],
+      description: filter.description,
+      detail: `${filter.count} ${filter.count === 1 ? 'cabin' : 'cabins'} · ${filter.description}`,
       guests: undefined,
-    },
+    })),
   ].filter(pick => pick.codes.length > 0);
 
   return (
@@ -227,7 +229,7 @@ export const CategoryPicker = ({
                   </ListItemIcon>
                   <ListItemText
                     primary={pick.name}
-                    secondary={`${pick.codes.join(', ')} · ${pick.description}`}
+                    secondary={'detail' in pick ? pick.detail : `${pick.codes.join(', ')} · ${pick.description}`}
                     slotProps={{primary: {sx: {fontWeight: 600}}}}
                   />
                 </ListItemButton>

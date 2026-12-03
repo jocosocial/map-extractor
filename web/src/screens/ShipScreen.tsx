@@ -7,10 +7,12 @@ import Badge from '@mui/material/Badge';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
+import ClickAwayListener from '@mui/material/ClickAwayListener';
 import CircularProgress from '@mui/material/CircularProgress';
 import Fab from '@mui/material/Fab';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import IconButton from '@mui/material/IconButton';
+import Popper from '@mui/material/Popper';
 import {useTheme} from '@mui/material/styles';
 import Switch from '@mui/material/Switch';
 import Tab from '@mui/material/Tab';
@@ -29,13 +31,15 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 
-import {categoryGroupsFor, findCategory, fullyAftCodes, maxGuests, voyageFor} from '../categories';
+import {CABIN_FILTERS, filterClusters, findFilter} from '../cabinFilters';
+import {categoryGroupsFor, findCategory, maxGuests, voyageFor} from '../categories';
 import {CategoryPicker, formatPrice, guestsLabel, pricePerPerson} from '../CategoryPicker';
 import {clustersFor, highlightColor, type Cluster} from '../clusters';
 import {DeckImage} from '../DeckImage';
 import {Header} from '../Header';
 import {buildPlaces, LocationSearch, type Place} from '../LocationSearch';
-import {loadShip, type Deck, type Rect, type Ship, type ShipSummary} from '../ships';
+import {RoomCard} from '../RoomCard';
+import {cabinId, loadShip, type Deck, type Label, type Rect, type Ship, type ShipSummary} from '../ships';
 import {useDeckZoom} from '../useDeckZoom';
 import {replaceRoute} from '../useHashRoute';
 import {usePersistentState} from '../usePersistentState';
@@ -141,6 +145,14 @@ interface Marker {
   rect: Rect;
 }
 
+/** The stateroom whose details are showing: hovered with a mouse, or pinned by a click or tap. */
+interface ActiveRoom {
+  deckIndex: number;
+  label: Label;
+  anchor: Element;
+  pinned: boolean;
+}
+
 interface DeckViewProps {
   ship: Ship;
   shipId: string;
@@ -149,6 +161,9 @@ interface DeckViewProps {
   clusters?: Cluster[][];
   marker?: Marker;
   scrollTarget?: ScrollTarget;
+  room: ActiveRoom | null;
+  onRoomHover: (deckIndex: number, label: Label | null, anchor: Element | null) => void;
+  onRoomClick: (deckIndex: number, label: Label, anchor: Element) => void;
 }
 
 const cabinCount = (clusters: Cluster[] | undefined) => clusters?.reduce((n, c) => n + c.cabins.length, 0) ?? 0;
@@ -168,16 +183,32 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
   const [pickerOpen, setPickerOpen] = useState(false);
 
   const groups = useMemo(() => categoryGroupsFor(ship, shipId), [ship, shipId]);
-  // Picked categories this ship actually has, in pick order. Keyed by a string so a re-parsed
-  // but unchanged URL doesn't recompute everything downstream.
-  const pickedKey = categories.filter(code => findCategory(groups, code)).join(',');
+  // Cabins each quick-pick filter matches on this ship.
+  const filterCabins = useMemo(
+    () => new Map(CABIN_FILTERS.map(filter => [filter.key, filter.cabins(ship)])),
+    [ship],
+  );
+  // Picks this ship actually has, in pick order: category codes and cabin filter keys. Keyed by a
+  // string so a re-parsed but unchanged URL doesn't recompute everything downstream.
+  const pickedKey = categories.filter(code => findCategory(groups, code) || filterCabins.get(code)?.size).join(',');
   const picked = useMemo(() => (pickedKey ? pickedKey.split(',') : []), [pickedKey]);
+  const pickedFilters = picked.flatMap(key => {
+    const filter = findFilter(key);
+    return filter ? [filter] : [];
+  });
   const clusters = useMemo(
     () =>
       picked.length
-        ? ship.decks.map(deck => picked.flatMap((code, k) => clustersFor(ship, deck, code, highlightColor(k))))
+        ? ship.decks.map(deck =>
+            picked.flatMap((code, k) => {
+              const cabins = filterCabins.get(code);
+              return cabins
+                ? filterClusters(ship, deck, code, cabins, highlightColor(k))
+                : clustersFor(ship, deck, code, highlightColor(k));
+            }),
+          )
         : undefined,
-    [ship, picked],
+    [ship, picked, filterCabins],
   );
   const colorOf = (code: string) => {
     const k = picked.indexOf(code);
@@ -190,15 +221,16 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
   const guests = Math.min(preferredGuests, Math.max(1, maxGuests(groups)));
   const pickedInfo = useMemo(
     () =>
-      picked.map(code => {
-        const {group, category} = findCategory(groups, code)!;
+      picked.flatMap(code => {
+        const found = findCategory(groups, code);
+        if (!found || filterCabins.has(code)) return [];
+        const {group, category} = found;
         const price = category.soldOut ? undefined : pricePerPerson(category, guests);
-        return {code, group, category, price};
+        return [{code, group, category, price}];
       }),
-    [groups, picked, guests],
+    [groups, picked, guests, filterCabins],
   );
   const places = useMemo(() => buildPlaces(ship), [ship]);
-  const aftCodes = useMemo(() => fullyAftCodes(ship), [ship]);
   const [place, setPlace] = useState<Place | null>(null);
   const [searchOpen, setSearchOpen] = useState(false); // phones: the search box takes over the bar
   const marker = useMemo(() => (place ? {deckIndex: place.deckIndex, rect: place.label} : undefined), [place]);
@@ -228,12 +260,57 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
     setPlace(null);
   };
 
+  const [room, setRoom] = useState<ActiveRoom | null>(null);
+  const onRoomHover = (deckIndex: number, label: Label | null, anchor: Element | null) =>
+    setRoom(current =>
+      current?.pinned ? current : label && anchor ? {deckIndex, label, anchor, pinned: false} : null,
+    );
+  const onRoomClick = (deckIndex: number, label: Label, anchor: Element) =>
+    setRoom(current =>
+      current?.pinned && current.label === label ? null : {deckIndex, label, anchor, pinned: true},
+    );
+  const showRoom = (id: string) => {
+    for (const [deckIndex, deck] of ship.decks.entries()) {
+      const label = deck.labels.find(l => l.kind === 'cabin' && cabinId(l) === id);
+      const anchor = label && document.querySelector(`[data-room="${CSS.escape(id)}"]`);
+      if (label && anchor) {
+        setRoom({deckIndex, label, anchor, pinned: true});
+        return;
+      }
+    }
+  };
+  useEffect(() => {
+    if (!room?.pinned) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setRoom(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [room?.pinned]);
+  const roomPrice = (code: string | null) => {
+    const found = voyage && findCategory(groups, code ?? undefined);
+    if (!found) return undefined;
+    if (found.category.soldOut) return 'Sold out';
+    const price = pricePerPerson(found.category, guests);
+    return price === undefined ? undefined : `${formatPrice(price)} pp for ${guestsLabel(guests)}`;
+  };
+  // A searched-for place dims the decks just as picking does, with only the place left lit.
+  const shading = clusters ?? (place ? ship.decks.map(() => []) : undefined);
+  const deckView = {ship, shipId, items, clusters: shading, marker, scrollTarget, room, onRoomHover, onRoomClick};
+
   const decksWithMatches = clusters
     ? ship.decks.filter((_, i) => clusters[i].length).map(deck => deck.number)
     : [];
   const blocks = clusters?.reduce((n, c) => n + c.length, 0) ?? 0;
-  const cabins = pickedInfo.reduce((n, p) => n + p.category.cabinCount, 0);
-  const single = pickedInfo.length === 1 ? pickedInfo[0] : undefined;
+  // A cabin can match more than one pick (an accessible VD cabin with VD picked); count it once.
+  const cabins = new Set(clusters?.flat().flatMap(cluster => cluster.cabins)).size;
+  const single = pickedInfo.length === 1 && pickedFilters.length === 0 ? pickedInfo[0] : undefined;
+
+  const chipLabel = (code: string) => {
+    const filter = findFilter(code);
+    if (filter) return filter.short;
+    const {group, category, price} = pickedInfo.find(info => info.code === code)!;
+    if (single) return group.named ? `${code} · ${group.name}` : code;
+    return [code, category.soldOut ? 'sold out' : price !== undefined && formatPrice(price)].filter(Boolean).join(' · ');
+  };
 
   const search = (
     <LocationSearch places={places} value={place} onChange={choosePlace} autoFocus={!isWide && searchOpen} />
@@ -287,7 +364,7 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
             alignItems: {xs: 'stretch', sm: 'center'},
             gap: {xs: 0.5, sm: 1.5},
           }}>
-          {(place || pickedInfo.length > 0) && (
+          {(place || picked.length > 0) && (
             <Box
               sx={{
                 display: 'flex',
@@ -315,18 +392,10 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
                   }}
                 />
               )}
-              {pickedInfo.map(({code, group, category, price}) => (
+              {picked.map(code => (
                 <Chip
                   key={code}
-                  label={
-                    single
-                      ? group.named
-                        ? `${code} · ${group.name}`
-                        : code
-                      : [code, category.soldOut ? 'sold out' : price !== undefined && formatPrice(price)]
-                          .filter(Boolean)
-                          .join(' · ')
-                  }
+                  label={chipLabel(code)}
                   onDelete={() => toggle(code)}
                   sx={{
                     bgcolor: colorOf(code),
@@ -344,13 +413,13 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
             noWrap
             // Stacked under the chips on phones; beside them, taking the rest of the line, on wider screens.
             sx={{flex: {xs: 'none', sm: '1 1 0'}, minWidth: 0}}>
-            {pickedInfo.length > 0 ? (
+            {picked.length > 0 ? (
               <>
                 {cabins} cabins in {blocks} {blocks === 1 ? 'block' : 'blocks'} on{' '}
                 {decksWithMatches.length === 1 ? 'deck' : 'decks'} {decksWithMatches.join(', ')}
                 {single?.category.soldOut && ' · sold out'}
                 {single?.price !== undefined && ` · ${formatPrice(single.price)} pp for ${guestsLabel(guests)}`}
-                {!single && voyage && ` · prices pp for ${guestsLabel(guests)}`}
+                {!single && voyage && pickedInfo.length > 0 && ` · prices pp for ${guestsLabel(guests)}`}
               </>
             ) : place ? (
               place.secondary
@@ -367,30 +436,39 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
             minHeight: 36,
             px: 1.5,
             flexShrink: 0,
-            visibility: place || pickedInfo.length > 0 ? 'visible' : 'hidden',
+            visibility: place || picked.length > 0 ? 'visible' : 'hidden',
           }}>
           Clear
         </Button>
       </Box>
-      {isWide ? (
-        <DeckStrip
-          ship={ship}
-          shipId={shipId}
-          items={items}
-          clusters={clusters}
-          marker={marker}
-          scrollTarget={scrollTarget}
-        />
-      ) : (
-        <DeckCarousel
-          ship={ship}
-          shipId={shipId}
-          items={items}
-          clusters={clusters}
-          marker={marker}
-          scrollTarget={scrollTarget}
-        />
-      )}
+      {isWide ? <DeckStrip {...deckView} /> : <DeckCarousel {...deckView} />}
+      <Popper
+        open={room !== null}
+        anchorEl={room?.anchor}
+        placement={isWide ? 'right-start' : 'bottom'}
+        modifiers={[
+          {name: 'offset', options: {offset: [0, 8]}},
+          {name: 'preventOverflow', options: {padding: 8}},
+        ]}
+        // A hovered room's card mustn't catch the mouse, or moving onto it would close it.
+        sx={{zIndex: 'tooltip', pointerEvents: room?.pinned ? 'auto' : 'none'}}>
+        {room && (
+          <ClickAwayListener
+            // Clicking another room moves the card there rather than closing it.
+            onClickAway={e => !(e.target as Element).closest?.('[data-room]') && setRoom(null)}>
+            <div>
+              <RoomCard
+                ship={ship}
+                deck={ship.decks[room.deckIndex]}
+                label={room.label}
+                price={roomPrice(room.label.category)}
+                onShowRoom={showRoom}
+                onClose={room.pinned ? () => setRoom(null) : undefined}
+              />
+            </div>
+          </ClickAwayListener>
+        )}
+      </Popper>
       <Fab
         variant="extended"
         color="primary"
@@ -400,9 +478,11 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
         <KingBedIcon sx={{mr: 1}} />
         {picked.length === 0
           ? 'Cabin categories'
-          : picked.length === 1
-            ? `Category ${picked[0]}`
-            : `${picked.length} categories`}
+          : picked.length > 1
+            ? `${picked.length} ${pickedFilters.length ? 'picked' : 'categories'}`
+            : pickedFilters.length
+              ? pickedFilters[0].name
+              : `Category ${picked[0]}`}
       </Fab>
       <CategoryPicker
         open={pickerOpen}
@@ -411,7 +491,7 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
         selected={picked}
         onToggle={toggle}
         onSelectMany={selectMany}
-        aftCodes={aftCodes}
+        filters={CABIN_FILTERS.map(filter => ({...filter, count: filterCabins.get(filter.key)!.size}))}
         onClear={clearCategories}
         colorOf={colorOf}
         subtitle={voyage && `JoCo Cruise ${voyage.voyage} pricing · ${voyage.dates}`}
@@ -424,6 +504,7 @@ const ShipBrowser = ({summary, categories, cabinDecksOnly, onCabinDecksOnlyChang
 };
 
 const DECK_HEADING_PX = 56;
+const DRAG_THRESHOLD_PX = 4;
 
 const ZoomControls = ({zoom, zoomIn, zoomOut, canZoomIn, canZoomOut}: ReturnType<typeof useDeckZoom>) => (
   <Box
@@ -451,12 +532,14 @@ const ZoomControls = ({zoom, zoomIn, zoomOut, canZoomIn, canZoomOut}: ReturnType
 );
 
 /** Tablets and wider: every deck side by side, fitted to the screen height, then zoomable. */
-const DeckStrip = ({ship, shipId, items, clusters, marker, scrollTarget}: DeckViewProps) => {
+const DeckStrip = ({ship, shipId, items, clusters, marker, scrollTarget, room, onRoomHover, onRoomClick}: DeckViewProps) => {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
   const zoomState = useDeckZoom(scrollerRef, () => scrollerRef.current);
   const {zoom} = zoomState;
-  const drag = useRef<{x: number; y: number; left: number; top: number} | null>(null);
+  const drag = useRef<{x: number; y: number; left: number; top: number; id: number} | null>(null);
+  // Set once a press has moved far enough to be a drag, so letting go doesn't also click a room.
+  const dragged = useRef(false);
 
   useLayoutEffect(() => {
     const el = scrollerRef.current!;
@@ -469,14 +552,23 @@ const DeckStrip = ({ship, shipId, items, clusters, marker, scrollTarget}: DeckVi
   const onPointerDown = (e: ReactPointerEvent) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     const el = scrollerRef.current!;
-    drag.current = {x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop};
-    el.setPointerCapture(e.pointerId);
+    drag.current = {x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop, id: e.pointerId};
+    dragged.current = false;
   };
   const onPointerMove = (e: ReactPointerEvent) => {
     if (!drag.current) return;
     const el = scrollerRef.current!;
-    el.scrollLeft = drag.current.left - (e.clientX - drag.current.x);
-    el.scrollTop = drag.current.top - (e.clientY - drag.current.y);
+    const dx = e.clientX - drag.current.x;
+    const dy = e.clientY - drag.current.y;
+    // Captured only once it's really a drag: capturing on press would send a plain click to the
+    // scroller rather than the room under the mouse.
+    if (!dragged.current && Math.hypot(dx, dy) > DRAG_THRESHOLD_PX) {
+      dragged.current = true;
+      el.setPointerCapture(drag.current.id);
+    }
+    if (!dragged.current) return;
+    el.scrollLeft = drag.current.left - dx;
+    el.scrollTop = drag.current.top - dy;
   };
   const endDrag = () => (drag.current = null);
 
@@ -557,6 +649,9 @@ const DeckStrip = ({ship, shipId, items, clusters, marker, scrollTarget}: DeckVi
                   deck={deck}
                   clusters={clusters?.[i]}
                   marker={marker?.deckIndex === i ? marker.rect : undefined}
+                  activeRoom={room?.deckIndex === i ? room.label : undefined}
+                  onRoomHover={(label, anchor) => onRoomHover(i, label, anchor)}
+                  onRoomClick={(label, anchor) => !dragged.current && onRoomClick(i, label, anchor)}
                   height={imageHeight}
                 />
               </Box>
@@ -569,7 +664,17 @@ const DeckStrip = ({ship, shipId, items, clusters, marker, scrollTarget}: DeckVi
 };
 
 /** Phones: one deck per screen at full width, scrolled vertically; swipe sideways between decks. */
-const DeckCarousel = ({ship, shipId, items, clusters, marker, scrollTarget}: DeckViewProps) => {
+const DeckCarousel = ({
+  ship,
+  shipId,
+  items,
+  clusters,
+  marker,
+  scrollTarget,
+  room,
+  onRoomHover,
+  onRoomClick,
+}: DeckViewProps) => {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   // Zooming widens the current deck's slide, which then scrolls both ways.
@@ -697,6 +802,9 @@ const DeckCarousel = ({ship, shipId, items, clusters, marker, scrollTarget}: Dec
                 deck={deck}
                 clusters={clusters?.[i]}
                 marker={marker?.deckIndex === i ? marker.rect : undefined}
+                activeRoom={room?.deckIndex === i ? room.label : undefined}
+                onRoomHover={(label, anchor) => onRoomHover(i, label, anchor)}
+                onRoomClick={(label, anchor) => onRoomClick(i, label, anchor)}
                 width={`${zoomState.zoom * 100}%`}
               />
             </Box>

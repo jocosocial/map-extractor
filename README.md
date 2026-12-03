@@ -109,6 +109,59 @@ A venue can legitimately appear more than once: the Lido Market is
 captioned port and starboard, the World Stage spans decks 1 through 3.
 Every occurrence is its own entry.
 
+### Stateroom details
+
+Before the legend and category columns are stripped, `cabininfo.py` reads
+them, along with the symbols stamped beside individual rooms on the map.
+
+Top-level `staterooms` holds the following:
+
+- `intro`: what every room has ("All staterooms are equipped with…").
+- `features`: the symbol legend. Each entry has a stable `key`
+  (`triple_sofa`, `connecting`, `partial_view`, `accessible_full`, …),
+  the printed `label` and `detail`, and its `group` (`stateroom` or
+  `accessibility`).
+- `categories`: keyed by code. Each has the brochure's `section`, `name`,
+  `description` and `area` (`min`/`max` sq ft plus an "including verandah"
+  `note`).
+  - A category's `notes` hold whole-category statements, which the brochure
+    sometimes prints under a different category's entry: "All VH-category
+    staterooms have partially obstructed views."
+  - These descriptions are gathered across all pages, because each page
+    describes only the categories on its own deck.
+
+Each cabin label adds the following:
+
+- `features`: legend keys for the symbols printed on that room.
+- `connectsTo`: the room numbers it connects to.
+- `featureNotes`: per-feature detail for that room, from the accessibility
+  legend ("Roll-in shower only").
+- `notes`: room-specific sentences lifted out of a category description
+  ("Stateroom FB1172 is triple capacity only.").
+
+Symbols are matched as pictures. The legend and the map draw the same
+symbol differently, and some (the connecting crosses) sit inside form
+XObjects, so path data alone can't be compared. The steps are:
+
+1. Render the page with its text removed.
+2. Draw each small vector shape on its own, so a symbol touching a wall
+   doesn't merge with it.
+3. Compare it against the legend's symbols, giving a bonus when it's built
+   from the same path operators.
+4. Use the rendered page to fill in the crosses that don't show up as paths.
+
+Guards against false matches:
+
+- Every symbol on a ship is printed at one size, so matches off that size
+  are dropped.
+- A vector match must have ink where its path says it is. PyMuPDF misplaces
+  some form-XObject paths, even off the page.
+
+The accessibility legend also lists its rooms by number, which gives an
+independent check. The run warns about any room that is in the list but
+not marked on the map, or the reverse. All three current ships agree
+exactly.
+
 ## Web viewer
 
 `web/` is a small React + MUI app (same stack and theme as
